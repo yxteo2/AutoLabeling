@@ -1,0 +1,112 @@
+{
+  "info": {
+    "description": "Grounded SAM 2 detection annotations",
+    "version": "1.0"
+  },
+  "licenses": [],
+  "images": [
+    {
+      "id": 0,
+      "file_name": "good_000.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "id": 2,
+      "file_name": "good_002.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "id": 3,
+      "file_name": "good_003.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "id": 4,
+      "file_name": "good_004.png",
+      "width": 512,
+      "height": 512
+    },
+    {
+      "id": 5,
+      "file_name": "good_005.png",
+      "width": 512,
+      "height": 512
+    }
+  ],
+  "annotations": [
+    {
+      "id": 1,
+      "image_id": 0,
+      "category_id": 0,
+      "bbox": [
+        184,
+        108,
+        310,
+        376
+      ],
+      "area": 116560,
+      "iscrowd": 0
+    },
+    {
+      "id": 2,
+      "image_id": 2,
+      "category_id": 0,
+      "bbox": [
+        59,
+        63,
+        417,
+        347
+      ],
+      "area": 144699,
+      "iscrowd": 0
+    },
+    {
+      "id": 3,
+      "image_id": 3,
+      "category_id": 0,
+      "bbox": [
+        38,
+        41,
+        379,
+        443
+      ],
+      "area": 167897,
+      "iscrowd": 0
+    },
+    {
+      "id": 4,
+      "image_id": 4,
+      "category_id": 0,
+      "bbox": [
+        44,
+        57,
+        279,
+        243
+      ],
+      "area": 67797,
+      "iscrowd": 0
+    },
+    {
+      "id": 5,
+      "image_id": 5,
+      "category_id": 0,
+      "bbox": [
+        235,
+        56,
+        267,
+        255
+      ],
+      "area": 68085,
+      "iscrowd": 0
+    }
+  ],
+  "categories": [
+    {
+      "id": 0,
+      "name": "broken"
+    }
+  ]
+}

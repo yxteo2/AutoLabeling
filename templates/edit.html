@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Edit Annotations - {{ filename }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <style>
+        :root { --bg: #020617; --card: #0f172a; --text: #e2e8f0; --accent: #38bdf8; }
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+        .top-bar a {
+            color: #94a3b8;
+            text-decoration: none;
+            font-size: 0.9rem;
+        }
+        .top-bar a:hover { color: var(--accent); }
+
+        .title {
+            font-size: 1.2rem;
+            font-weight: 600;
+        }
+        .badge {
+            font-size: 0.75rem;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #e2e8f0;
+        }
+
+        .editor-card {
+            background: var(--card);
+            border-radius: 12px;
+            border: 1px solid #1f2933;
+            padding: 12px;
+            display: grid;
+            grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+            gap: 16px;
+        }
+
+        .img-wrapper {
+            position: relative;
+            background: #020617;
+            border-radius: 8px;
+            overflow: hidden;
+            min-height: 200px; 
+            user-select: none;
+        }
+        #edit-image {
+            display: block;
+            max-width: 100%;
+            height: auto;
+            pointer-events: none; 
+        }
+        #edit-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            cursor: default;
+            touch-action: none;
+        }
+
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .section-title {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .btn {
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: none;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.15s;
+            color: #020617;
+            width: 100%;
+            text-align: center;
+        }
+        .btn-primary { background: linear-gradient(135deg, #38bdf8, #22c55e); }
+        .btn-secondary { background: #e2e8f0; }
+        .btn-danger { background: #fb7185; }
+        .btn:hover { opacity: 0.9; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        
+        .btn-active { 
+            outline: 2px solid #38bdf8; 
+            outline-offset: 2px;
+            background: #94a3b8; 
+        }
+        
+        /* New Select Style */
+        .select-input {
+            width: 100%;
+            padding: 8px;
+            border-radius: 8px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: white;
+            font-size: 0.9rem;
+            margin-bottom: 8px;
+        }
+
+        .hint {
+            font-size: 0.8rem;
+            color: #9ca3af;
+            line-height: 1.4;
+        }
+        .list {
+            font-size: 0.8rem;
+            background: #020617;
+            border-radius: 8px;
+            border: 1px solid #1f2937;
+            padding: 8px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .list-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 4px;
+            border-bottom: 1px solid #111827;
+        }
+        .list-item:hover { background: #1e293b; }
+        .list-item.active { background: #334155; }
+        .list-item span {
+            font-family: monospace;
+            font-size: 0.75rem;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 16px;
+            right: 16px;
+            background: #22c55e;
+            color: #022c22;
+            padding: 8px 12px;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            display: none;
+            z-index: 1000;
+        }
+        .toast.error { background: #ef4444; color: #fee2e2; }
+        .toast.info { background: #3b82f6; color: #dbeafe; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="top-bar">
+        <div>
+            <a href="{{ url_for('index', folder=folder, prompt=prompt) }}">← Back to Gallery</a>
+        </div>
+        <div class="title">
+            Editing: <span style="color:var(--accent)">{{ filename }}</span>
+            <span class="badge">Prompt: {{ prompt or "N/A" }}</span>
+        </div>
+    </div>
+
+    <div class="editor-card">
+        <div class="img-wrapper">
+            <img id="edit-image" src="data:image/jpeg;base64,{{ image_b64 }}" alt="edit image">
+            <canvas id="edit-canvas"></canvas>
+        </div>
+
+        <div class="sidebar">
+            <div>
+                <div class="section-title">Class Selection</div>
+                <select id="class-selector" class="select-input"></select>
+                
+                <div class="section-title">Tools</div>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    <button class="btn btn-primary" id="btn-save">💾 Save Changes</button>
+                    <button class="btn btn-secondary" id="btn-new-box">➕ New Box (Draw)</button>
+                    <button class="btn btn-danger" id="btn-clear">🧹 Clear All</button>
+                </div>
+            </div>
+
+            <div>
+                <div class="section-title">Instructions</div>
+                <div class="hint">
+                    1. Select a <strong>Class</strong> above.<br>
+                    2. Click <strong>New Box</strong>.<br>
+                    3. Draw box -> Auto-segments with SAM 2.<br>
+                    4. <strong>Save</strong> to keep changes.
+                </div>
+            </div>
+
+            <div>
+                <div class="section-title">Annotations (<span id="count">0</span>)</div>
+                <div class="list" id="box-list"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+    // --- Data Initialization ---
+    var imageWidth = {{ image_width|int }};
+    var imageHeight = {{ image_height|int }};
+    var folder = {{ folder|tojson }};
+    var filename = {{ filename|tojson }};
+    var prompt = {{ prompt|tojson }};
+
+    var rawPrompt = prompt;
+    var promptLabels = rawPrompt
+        ? rawPrompt.split(",").map(function(s) { return s.trim(); }).filter(function(s) { return s.length > 0; })
+        : [];
+    if (promptLabels.length === 0) promptLabels = ["object"];
+
+    // Populate Class Selector
+    var classSelector = document.getElementById('class-selector');
+    promptLabels.forEach(function(lbl) {
+        var opt = document.createElement('option');
+        opt.value = lbl;
+        opt.textContent = lbl;
+        classSelector.appendChild(opt);
+    });
+
+    var annotations = {{ annotations_json|safe }};
+    if (!Array.isArray(annotations)) {
+        annotations = [];
+    }
+
+    // Sanitize input data
+    annotations = annotations.map(function (a) {
+        return {
+            label: a.label || promptLabels[0],
+            score: (typeof a.score === "number") ? a.score : 1.0,
+            bbox: (Array.isArray(a.bbox) && a.bbox.length === 4) ? a.bbox : [0,0,0,0],
+            mask_b64: a.mask_b64 || null
+        };
+    });
+
+    // --- DOM Elements ---
+    var img = document.getElementById('edit-image');
+    var canvas = document.getElementById('edit-canvas');
+    var ctx = canvas.getContext('2d');
+    var btnSave = document.getElementById('btn-save');
+    var btnNewBox = document.getElementById('btn-new-box');
+    var btnClear = document.getElementById('btn-clear');
+    var boxList = document.getElementById('box-list');
+    var countSpan = document.getElementById('count');
+    var toast = document.getElementById('toast');
+
+    // --- State Variables ---
+    var scaleX = 1;
+    var scaleY = 1;
+    var drawingMode = false;
+    var activeIndex = -1;
+    var isDrawing = false;
+    var startX = 0;
+    var startY = 0;
+
+    // --- Core Functions ---
+
+    function showToast(msg, type) {
+        if(!type) type = 'success';
+        toast.textContent = msg;
+        toast.className = 'toast ' + type;
+        toast.style.display = 'inline-block';
+        setTimeout(function() { toast.style.display = 'none'; }, 3000);
+    }
+
+    function resizeCanvas() {
+        var rect = img.getBoundingClientRect();
+        
+        // Safety: If image isn't loaded yet, try again shortly
+        if (rect.width === 0 || rect.height === 0) {
+            setTimeout(resizeCanvas, 100);
+            return;
+        }
+
+        canvas.width = rect.width;
+        canvas.height = rect.height;
+        
+        // CSS Force
+        canvas.style.width = rect.width + 'px';
+        canvas.style.height = rect.height + 'px';
+        
+        // FIX: Ensure Canvas is physically ON TOP of the image
+        canvas.style.position = 'absolute';
+        canvas.style.top = '0';
+        canvas.style.left = '0';
+        canvas.style.zIndex = '20'; // Higher than image
+        canvas.style.cursor = 'crosshair';
+
+        scaleX = rect.width / imageWidth;
+        scaleY = rect.height / imageHeight;
+        
+        draw();
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        annotations.forEach(function (ann, idx) {
+            if (!ann.bbox || ann.bbox.length !== 4) return;
+
+            var x1 = ann.bbox[0];
+            var y1 = ann.bbox[1];
+            var x2 = ann.bbox[2];
+            var y2 = ann.bbox[3];
+
+            var rx = x1 * scaleX;
+            var ry = y1 * scaleY;
+            var rw = (x2 - x1) * scaleX;
+            var rh = (y2 - y1) * scaleY;
+
+            ctx.lineWidth = 2;
+            if (idx === activeIndex) {
+                ctx.strokeStyle = '#22d3ee'; // Cyan
+                ctx.fillStyle = 'rgba(34, 211, 238, 0.2)';
+                ctx.fillRect(rx, ry, rw, rh);
+            } else {
+                ctx.strokeStyle = '#84cc16'; // Lime
+            }
+            ctx.strokeRect(rx, ry, rw, rh);
+            
+            // Draw Label
+            ctx.fillStyle = (idx === activeIndex) ? '#22d3ee' : '#84cc16';
+            ctx.font = '12px sans-serif';
+            ctx.fillText('#' + idx + ' ' + ann.label, rx, ry > 14 ? ry - 4 : ry + 14);
+        });
+
+        updateBoxList();
+    }
+
+    function updateBoxList() {
+        boxList.innerHTML = '';
+        countSpan.textContent = annotations.length;
+
+        if (!annotations.length) {
+            var empty = document.createElement('div');
+            empty.style.padding = '8px';
+            empty.style.color = '#6b7280';
+            empty.textContent = 'No annotations yet.';
+            boxList.appendChild(empty);
+            return;
+        }
+
+        annotations.forEach(function (ann, idx) {
+            var el = document.createElement('div');
+            el.className = 'list-item' + (idx === activeIndex ? ' active' : '');
+            el.style.cursor = 'pointer';
+
+            var x1 = Math.round(ann.bbox[0]);
+            var y1 = Math.round(ann.bbox[1]);
+            
+            el.innerHTML = 
+                '<span style="font-weight:bold; color:' + (idx === activeIndex ? '#22d3ee' : '#84cc16') + '">#' + idx + '</span>' +
+                '<span>' + ann.label + '</span>' +
+                '<span style="color:#64748b; font-size:0.7rem">[' + x1 + ',' + y1 + ']</span>';
+
+            el.addEventListener('click', function () {
+                activeIndex = idx;
+                drawingMode = false; 
+                canvas.style.cursor = 'default';
+                btnNewBox.classList.remove('btn-active');
+                draw();
+            });
+
+            boxList.appendChild(el);
+        });
+    }
+
+    async function autoSegmentBox(bbox, annotationIndex) {
+        try {
+            showToast("Running SAM 2...", 'info');
+            const response = await fetch("/api/segment_box", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    folder: folder,
+                    filename: filename,
+                    bbox: bbox
+                })
+            });
+
+            const data = await response.json();
+            if (data.status === 'ok' && data.image_b64) {
+                img.src = 'data:image/jpeg;base64,' + data.image_b64;
+                if (annotations[annotationIndex]) {
+                    annotations[annotationIndex].mask_b64 = data.mask_b64;
+                }
+                showToast("Segmented!", 'success');
+            } else {
+                showToast("Segmentation failed: " + data.message, 'error');
+            }
+        } catch (err) {
+            console.error(err);
+            showToast("Network error", 'error');
+        }
+    }
+
+    // --- Event Listeners ---
+
+    btnNewBox.addEventListener('click', function () {
+        drawingMode = true;
+        activeIndex = -1;
+        canvas.style.cursor = 'crosshair';
+        btnNewBox.classList.add('btn-active');
+        draw();
+        showToast("Draw a box on the image", 'info');
+    });
+
+    btnClear.addEventListener('click', function () {
+        if (!confirm("Delete all boxes?")) return;
+        
+        annotations = [];
+        activeIndex = -1;
+        draw();
+        
+        fetch("/api/save_annotations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                folder: folder,
+                filename: filename,
+                annotations: []
+            })
+        }).then(function(res){ return res.json(); })
+          .then(function(data) {
+              if(data.status === 'ok') {
+                  showToast("All cleared", 'success');
+                  if (data.image_b64) img.src = "data:image/jpeg;base64," + data.image_b64;
+              } else {
+                  showToast("Failed to clear", 'error');
+              }
+          });
+    });
+
+    btnSave.addEventListener('click', function () {
+        btnSave.disabled = true;
+        btnSave.textContent = "Saving...";
+
+        var payload = {
+            folder: folder,
+            filename: filename,
+            annotations: annotations
+        };
+
+        fetch("/api/save_annotations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        })
+        .then(function(res){ return res.json(); })
+        .then(function(data) {
+            if (data.status === "ok") {
+                showToast("Saved Successfully", 'success');
+                if (data.image_b64) img.src = "data:image/jpeg;base64," + data.image_b64;
+            } else {
+                showToast("Save Failed", 'error');
+            }
+        })
+        .catch(function(err){ showToast("Error saving", 'error'); })
+        .finally(function() {
+            btnSave.disabled = false;
+            btnSave.textContent = "💾 Save Changes";
+        });
+    });
+
+    canvas.addEventListener('mousedown', function (e) {
+        if (!drawingMode) {
+            var rect = canvas.getBoundingClientRect();
+            var x = e.clientX - rect.left;
+            var y = e.clientY - rect.top;
+            
+            var found = -1;
+            for (var i = annotations.length - 1; i >= 0; i--) {
+                var x1 = annotations[i].bbox[0];
+                var y1 = annotations[i].bbox[1];
+                var x2 = annotations[i].bbox[2];
+                var y2 = annotations[i].bbox[3];
+
+                var rx1 = x1 * scaleX;
+                var ry1 = y1 * scaleY;
+                var rx2 = x2 * scaleX;
+                var ry2 = y2 * scaleY;
+                
+                if (x >= rx1 && x <= rx2 && y >= ry1 && y <= ry2) {
+                    found = i;
+                    break;
+                }
+            }
+            activeIndex = found;
+            draw();
+            return;
+        }
+
+        isDrawing = true;
+        var rect = canvas.getBoundingClientRect();
+        startX = e.clientX - rect.left;
+        startY = e.clientY - rect.top;
+    });
+
+    canvas.addEventListener('mousemove', function (e) {
+        if (!isDrawing || !drawingMode) return;
+        
+        var rect = canvas.getBoundingClientRect();
+        var x = e.clientX - rect.left;
+        var y = e.clientY - rect.top;
+
+        draw(); 
+        ctx.strokeStyle = '#f97316';
+        ctx.setLineDash([6, 3]);
+        ctx.strokeRect(startX, startY, x - startX, y - startY);
+        ctx.setLineDash([]);
+    });
+
+    canvas.addEventListener('mouseup', async function (e) {
+        if (!isDrawing || !drawingMode) return;
+        isDrawing = false;
+        
+        var rect = canvas.getBoundingClientRect();
+        var endX = e.clientX - rect.left;
+        var endY = e.clientY - rect.top;
+
+        var x1d = Math.min(startX, endX);
+        var y1d = Math.min(startY, endY);
+        var x2d = Math.max(startX, endX);
+        var y2d = Math.max(startY, endY);
+
+        if (x2d - x1d < 5 || y2d - y1d < 5) {
+            draw();
+            return;
+        }
+
+        var x1 = x1d / scaleX;
+        var y1 = y1d / scaleY;
+        var x2 = x2d / scaleX;
+        var y2 = y2d / scaleY;
+
+        // Use selected label from dropdown
+        var selectedLabel = classSelector.value;
+
+        var newBox = {
+            label: selectedLabel,
+            score: 1.0,
+            bbox: [x1, y1, x2, y2],
+            mask_b64: null
+        };
+
+        annotations.push(newBox);
+        var newIndex = annotations.length - 1;
+        activeIndex = newIndex;
+
+        drawingMode = false;
+        canvas.style.cursor = 'default';
+        btnNewBox.classList.remove('btn-active');
+        
+        draw();
+        
+        await autoSegmentBox([x1, y1, x2, y2], newIndex);
+    });
+
+    canvas.addEventListener('mouseleave', function() {
+        if (isDrawing) {
+            isDrawing = false;
+            draw();
+        }
+    });
+
+    if (img.complete) {
+        resizeCanvas();
+    } else {
+        img.addEventListener('load', resizeCanvas);
+    }
+    window.addEventListener('resize', resizeCanvas);
+</script>
+</body>
+</html>

@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grounded SAM 2 - Batch Mode</title>
+    <style>
+        :root { --bg: #0f172a; --card: #1e293b; --text: #e2e8f0; --accent: #38bdf8; }
+        body { font-family: system-ui, sans-serif; margin: 0; padding: 20px; background: var(--bg); color: var(--text); }
+        .container { max-width: 1400px; margin: 0 auto; }
+        
+        .header { background: var(--card); padding: 20px; border-radius: 12px; margin-bottom: 24px; border: 1px solid #334155; }
+        .section-title { font-size: 0.9rem; font-weight: 600; color: #94a3b8; margin-top: 16px; margin-bottom: 12px; }
+        
+        .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; align-items: end; }
+        
+        label { display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px; font-weight: 600; }
+        input[type="text"], select {
+            width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #475569;
+            background: #020617; color: white; font-family: monospace; font-size: 0.9rem;
+        }
+        select { font-family: system-ui; }
+        
+        .btn {
+            padding: 10px 20px; border-radius: 8px; border: none; font-weight: bold; cursor: pointer;
+            transition: opacity 0.2s; color: #0f172a; white-space: nowrap;
+        }
+        .btn-load { background: #94a3b8; }
+        .btn-run { background: linear-gradient(135deg, #38bdf8, #22c55e); width: 100%; }
+        .btn-export { background: linear-gradient(135deg, #f59e0b, #d97706); width: 100%; }
+        .btn-finetune { background: linear-gradient(135deg, #a855f7, #6366f1); width: 100%; }
+        .btn:hover { opacity: 0.9; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .export-section, .finetune-section {
+            background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 16px; margin-top: 20px;
+        }
+        
+        .gallery {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px;
+        }
+        .img-card {
+            background: var(--card); border-radius: 12px; overflow: hidden;
+            border: 1px solid #334155; display: flex; flex-direction: column;
+        }
+        .img-header { padding: 10px; font-size: 0.8rem; color: #94a3b8; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items:center; }
+        .img-header-left { display:flex; align-items:center; gap:8px; }
+        .img-header a.edit-link {
+            font-size: 0.75rem;
+            color: #38bdf8;
+            text-decoration: none;
+        }
+        .img-header a.edit-link:hover {
+            text-decoration: underline;
+        }
+
+        .img-container { 
+            position: relative; 
+            aspect-ratio: 4/3; 
+            background: #020617; 
+            cursor: pointer;
+            overflow: hidden;
+        }
+
+        /* FIX: Force link to cover 100% of the box and sit on top */
+        .img-container a { 
+            position: absolute; 
+            top: 0; 
+            left: 0; 
+            width: 100%; 
+            height: 100%; 
+            z-index: 10; /* Ensures it catches the click */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-decoration: none;
+        }
+
+        /* Image is purely visual now */
+        .img-container img { 
+            max-width: 100%; 
+            max-height: 100%; 
+            object-fit: contain; 
+            pointer-events: none; /* Let clicks hit the <a> tag */
+            user-select: none;
+        }
+
+        .tag { background: #22c55e; color: black; padding: 2px 8px; border-radius: 99px; font-size: 0.7rem; font-weight: bold; }
+        
+        .empty-state { text-align: center; padding: 60px; color: #64748b; }
+        .success-msg { background: #22c55e30; border: 1px solid #22c55e; color: #86efac; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+        .error-msg { background: #ef444420; border: 1px solid #ef4444; color: #fca5a5; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+
+        .finetune-status { font-size: 0.8rem; color: #e5e7eb; margin-top: 8px; }
+        .progress-bar {
+            position: relative;
+            width: 100%;
+            height: 6px;
+            border-radius: 999px;
+            background: #0f172a;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        .progress-inner {
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 0%;
+            background: linear-gradient(90deg, #38bdf8, #22c55e);
+            transition: width 0.3s ease-out;
+        }
+        .progress-inner.running {
+            width: 100%;
+            animation: progressIndeterminate 1.2s linear infinite;
+        }
+        @keyframes progressIndeterminate {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>Grounded SAM 2 <span style="color:var(--accent)">Batch Processor</span></h1>
+        
+        <form method="GET" action="/">
+            <div class="section-title">Input & Detection</div>
+            <div class="controls">
+                <div>
+                    <label>Folder Path (Local)</label>
+                    <div style="display:flex; gap:10px;">
+                        <input type="text" name="folder" value="{{ folder }}" placeholder="C:\Users\...\images" required>
+                        <button type="submit" class="btn btn-load">Load</button>
+                    </div>
+                </div>
+                <div>
+                    <label>Detection Prompt</label>
+                    <input type="text" name="prompt" value="{{ prompt }}" placeholder="e.g. cat, dog, defect">
+                </div>
+                <div>
+                    <button type="submit" name="action" value="run" class="btn btn-run">⚡ Run Inference</button>
+                </div>
+            </div>
+
+            {% if folder and is_annotated %}
+            <div class="export-section">
+                <div class="section-title">Export Annotations</div>
+                <div class="controls">
+                    <div>
+                        <label>Export Type</label>
+                        <select name="export_type" required>
+                            <option value="">-- Select --</option>
+                            <option value="detection">Detection (Bounding Boxes)</option>
+                            <option value="segmentation">Segmentation (Masks)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Label Format</label>
+                        <select name="export_format" required>
+                            <option value="">-- Select --</option>
+                            <option value="coco">COCO (JSON)</option>
+                            <option value="yolo">YOLO (TXT)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <button type="submit" name="action" value="export" class="btn btn-export">📥 Export Labels</button>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </form>
+
+        {% if folder and prompt %}
+        <div class="finetune-section">
+            <div class="section-title">Fine-tune Grounding DINO</div>
+            <div class="controls">
+                <div>
+                    <label>Epochs</label>
+                    <input type="text" id="ft-epochs" value="5">
+                </div>
+                <div>
+                    <label>Batch size</label>
+                    <input type="text" id="ft-batch-size" value="2">
+                </div>
+                <div>
+                    <button type="button" class="btn btn-finetune" id="btn-finetune">🧠 Fine-tune on this folder</button>
+                </div>
+            </div>
+            <div class="finetune-status" id="ft-status">Status: idle</div>
+            <div class="progress-bar">
+                <div class="progress-inner" id="ft-progress"></div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if success_msg %}
+    <div class="success-msg">{{ success_msg }}</div>
+    {% endif %}
+
+    {% if error %}
+    <div class="error-msg">{{ error }}</div>
+    {% endif %}
+
+    <div class="gallery">
+        {% for img in images %}
+        <div class="img-card">
+            <div class="img-header">
+                <div class="img-header-left">
+                    <span>{{ img.filename }}</span>
+                    <a class="edit-link"
+                       href="{{ url_for('edit', folder=folder, filename=img.filename, prompt=prompt) }}">
+                        ✏️ Edit
+                    </a>
+                </div>
+                {% if img.is_annotated %}
+                <span class="tag">
+                    {% if img.annotations is defined %}
+                        {{ img.annotations|length }} Detected
+                    {% else %}
+                        Labeled
+                    {% endif %}
+                </span>
+                {% endif %}
+            </div>
+            <div class="img-container">
+                <a href="{{ url_for('edit', folder=folder, filename=img.filename, prompt=prompt) }}">
+                    <img src="data:image/jpeg;base64,{{ img.image_b64 }}" loading="lazy" draggable="false">
+                </a>
+            </div>
+        </div>
+        {% else %}
+            {% if folder %}
+            <div class="empty-state" style="grid-column: 1/-1;">No images found in this folder.</div>
+            {% endif %}
+        {% endfor %}
+    </div>
+
+    {% if not folder %}
+    <div class="empty-state">Enter a folder path above to begin.</div>
+    {% endif %}
+</div>
+
+<script>
+    // Enable double-click on the image container to open the editor
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.img-container').forEach(function (card) {
+            card.addEventListener('dblclick', function () {
+                var link = card.querySelector('a');
+                if (link && link.href) {
+                    window.location = link.href;
+                }
+            });
+        });
+
+        var ftButton = document.getElementById('btn-finetune');
+        if (ftButton) {
+            var ftStatus = document.getElementById('ft-status');
+            var ftProgress = document.getElementById('ft-progress');
+            var pollTimer = null;
+
+            function updateStatus() {
+                fetch('/api/fine_tune_status')
+                    .then(function (res) { return res.json(); })
+                    .then(function (data) {
+                        ftStatus.textContent = 'Status: ' + (data.status || 'unknown');
+                        if (data.running) {
+                            ftProgress.classList.add('running');
+                        } else {
+                            ftProgress.classList.remove('running');
+                        }
+                        if (!data.running && pollTimer) {
+                            clearInterval(pollTimer);
+                            pollTimer = null;
+                        }
+                    })
+                    .catch(function (err) {
+                        console.error(err);
+                    });
+            }
+
+            ftButton.addEventListener('click', function () {
+                var folderInput = document.querySelector('input[name="folder"]');
+                var promptInput = document.querySelector('input[name="prompt"]');
+                var folder = folderInput ? folderInput.value.trim() : '';
+                var prompt = promptInput ? promptInput.value.trim() : '';
+                var epochs = parseInt(document.getElementById('ft-epochs').value || '5', 10) || 5;
+                var batchSize = parseInt(document.getElementById('ft-batch-size').value || '2', 10) || 2;
+
+                if (!folder || !prompt) {
+                    alert('Please provide folder and prompt before fine-tuning.');
+                    return;
+                }
+
+                ftButton.disabled = True;
+                ftStatus.textContent = 'Status: starting...';
+                ftProgress.classList.add('running');
+
+                fetch('/api/fine_tune', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        folder: folder,
+                        prompt: prompt,
+                        epochs: epochs,
+                        batch_size: batchSize
+                    })
+                })
+                .then(function (res) { return res.json(); })
+                .then(function (data) {
+                    if (data.status === 'ok') {
+                        ftStatus.textContent = 'Status: running';
+                        if (pollTimer) clearInterval(pollTimer);
+                        pollTimer = setInterval(updateStatus, 2000);
+                    } else {
+                        ftProgress.classList.remove('running');
+                        alert(data.message || 'Failed to start fine-tuning.');
+                    }
+                })
+                .catch(function (err) {
+                    console.error(err);
+                    ftProgress.classList.remove('running');
+                    alert('Error starting fine-tuning.');
+                })
+                .finally(function () {
+                    ftButton.disabled = false;
+                });
+            });
+
+            // Initial status fetch
+            updateStatus();
+        }
+    });
+</script>
+</body>
+</html>
