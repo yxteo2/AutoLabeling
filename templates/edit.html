@@ -14,7 +14,7 @@
             background: var(--bg);
             color: var(--text);
         }
-        .container { max-width: 1200px; margin: 0 auto; }
+        .container { max-width: 1400px; margin: 0 auto; }
 
         .top-bar {
             display: flex;
@@ -56,22 +56,34 @@
             position: relative;
             background: #020617;
             border-radius: 8px;
-            overflow: hidden;
             min-height: 200px; 
             user-select: none;
+            display: inline-block;
+            width: 100%;
         }
         #edit-image {
             display: block;
             max-width: 100%;
             height: auto;
-            pointer-events: none; 
+            pointer-events: none;
+            position: relative;
+            z-index: 1;
         }
         #edit-canvas {
             position: absolute;
             top: 0;
             left: 0;
-            cursor: default;
             touch-action: none;
+            z-index: 100;
+            pointer-events: auto;
+        }
+        #mask-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            z-index: 50;
+            opacity: 0.6;
         }
 
         .sidebar {
@@ -93,7 +105,7 @@
             font-size: 0.9rem;
             font-weight: 600;
             cursor: pointer;
-            transition: opacity 0.15s;
+            transition: all 0.15s;
             color: #020617;
             width: 100%;
             text-align: center;
@@ -101,8 +113,9 @@
         .btn-primary { background: linear-gradient(135deg, #38bdf8, #22c55e); }
         .btn-secondary { background: #e2e8f0; }
         .btn-danger { background: #fb7185; }
-        .btn:hover { opacity: 0.9; }
-        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-refine { background: linear-gradient(135deg, #a78bfa, #ec4899); }
+        .btn:hover { opacity: 0.9; transform: translateY(-1px); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
         
         .btn-active { 
             outline: 2px solid #38bdf8; 
@@ -110,7 +123,6 @@
             background: #94a3b8; 
         }
         
-        /* New Select Style */
         .select-input {
             width: 100%;
             padding: 8px;
@@ -123,10 +135,15 @@
         }
 
         .hint {
-            font-size: 0.8rem;
+            font-size: 0.75rem;
             color: #9ca3af;
             line-height: 1.4;
+            background: #1e293b;
+            padding: 8px;
+            border-radius: 6px;
+            border-left: 3px solid #38bdf8;
         }
+        
         .list {
             font-size: 0.8rem;
             background: #020617;
@@ -142,12 +159,25 @@
             align-items: center;
             padding: 6px 4px;
             border-bottom: 1px solid #111827;
+            cursor: pointer;
         }
         .list-item:hover { background: #1e293b; }
         .list-item.active { background: #334155; }
         .list-item span {
             font-family: monospace;
             font-size: 0.75rem;
+        }
+        .list-item button {
+            padding: 2px 8px;
+            border-radius: 4px;
+            border: none;
+            background: #ef4444;
+            color: white;
+            font-size: 0.7rem;
+            cursor: pointer;
+        }
+        .list-item button:hover {
+            background: #dc2626;
         }
 
         .toast {
@@ -156,14 +186,33 @@
             right: 16px;
             background: #22c55e;
             color: #022c22;
-            padding: 8px 12px;
-            border-radius: 999px;
-            font-size: 0.8rem;
+            padding: 10px 16px;
+            border-radius: 8px;
+            font-size: 0.85rem;
             display: none;
             z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
         }
         .toast.error { background: #ef4444; color: #fee2e2; }
         .toast.info { background: #3b82f6; color: #dbeafe; }
+        
+        .click-marker {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 150;
+            transform: translate(-50%, -50%);
+            animation: pulse 0.6s ease-out;
+        }
+        .click-marker.positive { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.3); }
+        .click-marker.negative { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.3); }
+        
+        @keyframes pulse {
+            0% { transform: translate(-50%, -50%) scale(0); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
+        }
     </style>
 </head>
 <body>
@@ -181,6 +230,7 @@
     <div class="editor-card">
         <div class="img-wrapper">
             <img id="edit-image" src="data:image/jpeg;base64,{{ image_b64 }}" alt="edit image">
+            <canvas id="mask-overlay"></canvas>
             <canvas id="edit-canvas"></canvas>
         </div>
 
@@ -189,10 +239,25 @@
                 <div class="section-title">Class Selection</div>
                 <select id="class-selector" class="select-input"></select>
                 
-                <div class="section-title">Tools</div>
+                <div class="section-title">Drawing Mode</div>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    <button class="btn btn-secondary" id="btn-new-box">➕ New Box (Draw)</button>
+                    <button class="btn btn-refine" id="btn-refine-mask">✨ Refine Mask</button>
+                </div>
+                
+                <div id="refine-controls" style="display:none; margin-top:8px;">
+                    <div class="hint" style="background: #334155; border-color: #a78bfa;">
+                        <strong>Left Click:</strong> Add area<br>
+                        <strong>Right Click:</strong> Remove area
+                    </div>
+                    <button class="btn btn-primary" id="btn-apply-refine" style="margin-top:8px;">
+                        ✓ Apply Refinement
+                    </button>
+                </div>
+                
+                <div class="section-title" style="margin-top:12px;">Actions</div>
                 <div style="display:flex; flex-direction:column; gap:8px;">
                     <button class="btn btn-primary" id="btn-save">💾 Save Changes</button>
-                    <button class="btn btn-secondary" id="btn-new-box">➕ New Box (Draw)</button>
                     <button class="btn btn-danger" id="btn-clear">🧹 Clear All</button>
                 </div>
             </div>
@@ -200,10 +265,14 @@
             <div>
                 <div class="section-title">Instructions</div>
                 <div class="hint">
-                    1. Select a <strong>Class</strong> above.<br>
-                    2. Click <strong>New Box</strong>.<br>
-                    3. Draw box -> Auto-segments with SAM 2.<br>
-                    4. <strong>Save</strong> to keep changes.
+                    <strong>New Box Mode:</strong><br>
+                    • Drag to draw box -> Auto SAM 2 segment.<br>
+                    <br>
+                    <strong>Refine Mask Mode:</strong><br>
+                    • Select annotation.<br>
+                    • <strong>Left Click</strong> on object to Add.<br>
+                    • <strong>Right Click</strong> on background to Remove.<br>
+                    • Click <strong>Apply</strong> to save mask.<br>
                 </div>
             </div>
 
@@ -231,7 +300,6 @@
         : [];
     if (promptLabels.length === 0) promptLabels = ["object"];
 
-    // Populate Class Selector
     var classSelector = document.getElementById('class-selector');
     promptLabels.forEach(function(lbl) {
         var opt = document.createElement('option');
@@ -241,11 +309,9 @@
     });
 
     var annotations = {{ annotations_json|safe }};
-    if (!Array.isArray(annotations)) {
-        annotations = [];
-    }
+    if (!Array.isArray(annotations)) annotations = [];
 
-    // Sanitize input data
+    // Sanitize
     annotations = annotations.map(function (a) {
         return {
             label: a.label || promptLabels[0],
@@ -258,25 +324,34 @@
     // --- DOM Elements ---
     var img = document.getElementById('edit-image');
     var canvas = document.getElementById('edit-canvas');
+    var maskCanvas = document.getElementById('mask-overlay');
     var ctx = canvas.getContext('2d');
+    var maskCtx = maskCanvas.getContext('2d');
     var btnSave = document.getElementById('btn-save');
     var btnNewBox = document.getElementById('btn-new-box');
+    var btnRefineMask = document.getElementById('btn-refine-mask');
+    var btnApplyRefine = document.getElementById('btn-apply-refine');
     var btnClear = document.getElementById('btn-clear');
+    var refineControls = document.getElementById('refine-controls');
     var boxList = document.getElementById('box-list');
     var countSpan = document.getElementById('count');
     var toast = document.getElementById('toast');
 
-    // --- State Variables ---
+    // --- State ---
     var scaleX = 1;
     var scaleY = 1;
     var drawingMode = false;
+    var refineMode = false;
     var activeIndex = -1;
     var isDrawing = false;
     var startX = 0;
     var startY = 0;
+    
+    var positiveClicks = [];
+    var negativeClicks = [];
+    var refinedMaskB64 = null;
 
-    // --- Core Functions ---
-
+    // --- Helpers ---
     function showToast(msg, type) {
         if(!type) type = 'success';
         toast.textContent = msg;
@@ -287,310 +362,331 @@
 
     function resizeCanvas() {
         var rect = img.getBoundingClientRect();
-        
-        // Safety: If image isn't loaded yet, try again shortly
-        if (rect.width === 0 || rect.height === 0) {
-            setTimeout(resizeCanvas, 100);
-            return;
-        }
+        if (rect.width === 0) { setTimeout(resizeCanvas, 100); return; }
 
         canvas.width = rect.width;
         canvas.height = rect.height;
+        maskCanvas.width = rect.width;
+        maskCanvas.height = rect.height;
         
-        // CSS Force
-        canvas.style.width = rect.width + 'px';
-        canvas.style.height = rect.height + 'px';
-        
-        // FIX: Ensure Canvas is physically ON TOP of the image
-        canvas.style.position = 'absolute';
-        canvas.style.top = '0';
-        canvas.style.left = '0';
-        canvas.style.zIndex = '20'; // Higher than image
-        canvas.style.cursor = 'crosshair';
+        [canvas, maskCanvas].forEach(function(c) {
+            c.style.position = 'absolute'; c.style.top = '0px'; c.style.left = '0px';
+            c.style.width = rect.width + 'px'; c.style.height = rect.height + 'px';
+        });
+        canvas.style.zIndex = '100';
+        canvas.style.pointerEvents = 'auto';
 
         scaleX = rect.width / imageWidth;
         scaleY = rect.height / imageHeight;
         
+        updateCursor();
         draw();
+        drawMaskOverlay();
+    }
+
+    function updateCursor() {
+        if (drawingMode) canvas.style.cursor = 'crosshair';
+        else if (refineMode) canvas.style.cursor = 'cell';
+        else canvas.style.cursor = 'default';
     }
 
     function draw() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-
         annotations.forEach(function (ann, idx) {
             if (!ann.bbox || ann.bbox.length !== 4) return;
-
-            var x1 = ann.bbox[0];
-            var y1 = ann.bbox[1];
-            var x2 = ann.bbox[2];
-            var y2 = ann.bbox[3];
-
-            var rx = x1 * scaleX;
-            var ry = y1 * scaleY;
-            var rw = (x2 - x1) * scaleX;
-            var rh = (y2 - y1) * scaleY;
+            var x1 = ann.bbox[0] * scaleX;
+            var y1 = ann.bbox[1] * scaleY;
+            var w = (ann.bbox[2] - ann.bbox[0]) * scaleX;
+            var h = (ann.bbox[3] - ann.bbox[1]) * scaleY;
 
             ctx.lineWidth = 2;
             if (idx === activeIndex) {
-                ctx.strokeStyle = '#22d3ee'; // Cyan
+                ctx.strokeStyle = '#22d3ee';
                 ctx.fillStyle = 'rgba(34, 211, 238, 0.2)';
-                ctx.fillRect(rx, ry, rw, rh);
+                ctx.fillRect(x1, y1, w, h);
             } else {
-                ctx.strokeStyle = '#84cc16'; // Lime
+                ctx.strokeStyle = '#84cc16';
             }
-            ctx.strokeRect(rx, ry, rw, rh);
-            
-            // Draw Label
+            ctx.strokeRect(x1, y1, w, h);
             ctx.fillStyle = (idx === activeIndex) ? '#22d3ee' : '#84cc16';
             ctx.font = '12px sans-serif';
-            ctx.fillText('#' + idx + ' ' + ann.label, rx, ry > 14 ? ry - 4 : ry + 14);
+            ctx.fillText('#' + idx + ' ' + ann.label, x1, y1 > 14 ? y1 - 4 : y1 + 14);
         });
 
+        // Draw clicks
+        if (refineMode && activeIndex >= 0) {
+            positiveClicks.forEach(function(pt) { drawDot(pt, '#22c55e'); });
+            negativeClicks.forEach(function(pt) { drawDot(pt, '#ef4444'); });
+        }
         updateBoxList();
+    }
+
+    function drawDot(pt, color) {
+        ctx.fillStyle = color; ctx.beginPath();
+        ctx.arc(pt.x * scaleX, pt.y * scaleY, 4, 0, Math.PI * 2);
+        ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    }
+
+    function drawMaskOverlay() {
+        maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+        var b64 = (refineMode && refinedMaskB64) ? refinedMaskB64 : null;
+        if (activeIndex >= 0 && annotations[activeIndex] && !b64) {
+             // Fallback to existing mask if not refining currently
+             // b64 = annotations[activeIndex].mask_b64; 
+             // (Optional: visualize stored mask for active item if desired)
+        }
+
+        if (b64) {
+            var maskImg = new Image();
+            maskImg.onload = function() {
+                maskCtx.globalAlpha = 0.5;
+                maskCtx.drawImage(maskImg, 0, 0, maskCanvas.width, maskCanvas.height);
+                maskCtx.globalAlpha = 1.0;
+            };
+            maskImg.src = 'data:image/png;base64,' + b64;
+        }
     }
 
     function updateBoxList() {
         boxList.innerHTML = '';
         countSpan.textContent = annotations.length;
-
         if (!annotations.length) {
-            var empty = document.createElement('div');
-            empty.style.padding = '8px';
-            empty.style.color = '#6b7280';
-            empty.textContent = 'No annotations yet.';
-            boxList.appendChild(empty);
+            boxList.innerHTML = '<div style="padding:8px;color:#6b7280;">No annotations yet.</div>';
             return;
         }
-
         annotations.forEach(function (ann, idx) {
             var el = document.createElement('div');
             el.className = 'list-item' + (idx === activeIndex ? ' active' : '');
-            el.style.cursor = 'pointer';
-
-            var x1 = Math.round(ann.bbox[0]);
-            var y1 = Math.round(ann.bbox[1]);
-            
-            el.innerHTML = 
-                '<span style="font-weight:bold; color:' + (idx === activeIndex ? '#22d3ee' : '#84cc16') + '">#' + idx + '</span>' +
-                '<span>' + ann.label + '</span>' +
-                '<span style="color:#64748b; font-size:0.7rem">[' + x1 + ',' + y1 + ']</span>';
-
-            el.addEventListener('click', function () {
+            el.innerHTML = `
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <span style="font-weight:bold;color:${idx===activeIndex?'#22d3ee':'#84cc16'}">#${idx}</span>
+                    <span>${ann.label}</span>
+                </div>
+                <button onclick="deleteItem(event, ${idx})">❌</button>
+            `;
+            el.onclick = function() {
                 activeIndex = idx;
-                drawingMode = false; 
-                canvas.style.cursor = 'default';
-                btnNewBox.classList.remove('btn-active');
+                resetModes();
                 draw();
-            });
-
+                // Optionally show mask of selected item immediately
+                refinedMaskB64 = annotations[idx].mask_b64;
+                drawMaskOverlay();
+            };
             boxList.appendChild(el);
         });
     }
 
-    async function autoSegmentBox(bbox, annotationIndex) {
+    window.deleteItem = function(e, idx) {
+        e.stopPropagation();
+        if (confirm('Delete?')) {
+            annotations.splice(idx, 1);
+            if (activeIndex === idx) activeIndex = -1;
+            draw(); drawMaskOverlay();
+        }
+    };
+
+    function resetModes() {
+        drawingMode = false; refineMode = false;
+        btnNewBox.classList.remove('btn-active');
+        btnRefineMask.classList.remove('btn-active');
+        refineControls.style.display = 'none';
+        positiveClicks = []; negativeClicks = [];
+        updateCursor();
+    }
+
+    function addClickMarker(x, y, isPositive) {
+        var m = document.createElement('div');
+        m.className = 'click-marker ' + (isPositive ? 'positive' : 'negative');
+        m.style.left = x + 'px'; m.style.top = y + 'px';
+        document.querySelector('.img-wrapper').appendChild(m);
+        setTimeout(function() { m.remove(); }, 600);
+    }
+
+    // --- API Interactions ---
+    async function autoSegmentBox(bbox, idx) {
         try {
             showToast("Running SAM 2...", 'info');
-            const response = await fetch("/api/segment_box", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    folder: folder,
-                    filename: filename,
-                    bbox: bbox
-                })
+            const res = await fetch("/api/auto_segment", {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ folder, filename, bbox, annotation_index: idx })
             });
-
-            const data = await response.json();
-            if (data.status === 'ok' && data.image_b64) {
-                img.src = 'data:image/jpeg;base64,' + data.image_b64;
-                if (annotations[annotationIndex]) {
-                    annotations[annotationIndex].mask_b64 = data.mask_b64;
+            const data = await res.json();
+            if (data.status === 'ok') {
+                if (annotations[idx]) annotations[idx].mask_b64 = data.mask_b64;
+                // If this is the active one, show it
+                if (idx === activeIndex) {
+                    refinedMaskB64 = data.mask_b64;
+                    drawMaskOverlay();
                 }
                 showToast("Segmented!", 'success');
             } else {
-                showToast("Segmentation failed: " + data.message, 'error');
+                showToast("Segmentation failed", 'error');
             }
-        } catch (err) {
-            console.error(err);
-            showToast("Network error", 'error');
-        }
+        } catch (e) { console.error(e); }
     }
 
-    // --- Event Listeners ---
+    async function refineSegmentation() {
+        if (activeIndex < 0) return;
+        try {
+            btnApplyRefine.disabled = true;
+            // showToast("Refining...", 'info');
+            const res = await fetch("/api/refine_mask", {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    folder, filename, annotation_index: activeIndex,
+                    positive_points: positiveClicks, negative_points: negativeClicks
+                })
+            });
+            const data = await res.json();
+            if (data.status === 'ok') {
+                refinedMaskB64 = data.mask_b64;
+                drawMaskOverlay();
+            }
+        } catch (e) { console.error(e); }
+        finally { btnApplyRefine.disabled = false; }
+    }
 
-    btnNewBox.addEventListener('click', function () {
+    // --- Listeners ---
+    btnNewBox.onclick = function() {
+        resetModes();
         drawingMode = true;
         activeIndex = -1;
-        canvas.style.cursor = 'crosshair';
+        refinedMaskB64 = null;
         btnNewBox.classList.add('btn-active');
-        draw();
-        showToast("Draw a box on the image", 'info');
-    });
+        updateCursor();
+        draw(); drawMaskOverlay();
+        showToast("Draw a box", 'info');
+    };
 
-    btnClear.addEventListener('click', function () {
-        if (!confirm("Delete all boxes?")) return;
-        
-        annotations = [];
-        activeIndex = -1;
-        draw();
-        
-        fetch("/api/save_annotations", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                folder: folder,
-                filename: filename,
-                annotations: []
-            })
-        }).then(function(res){ return res.json(); })
-          .then(function(data) {
-              if(data.status === 'ok') {
-                  showToast("All cleared", 'success');
-                  if (data.image_b64) img.src = "data:image/jpeg;base64," + data.image_b64;
-              } else {
-                  showToast("Failed to clear", 'error');
-              }
-          });
-    });
+    btnRefineMask.onclick = function() {
+        if (activeIndex < 0) { showToast("Select annotation first", 'error'); return; }
+        resetModes();
+        refineMode = true;
+        refinedMaskB64 = annotations[activeIndex].mask_b64;
+        btnRefineMask.classList.add('btn-active');
+        refineControls.style.display = 'block';
+        updateCursor();
+        draw(); drawMaskOverlay();
+        showToast("Left-click to Add, Right-click to Remove", 'info');
+    };
 
-    btnSave.addEventListener('click', function () {
-        btnSave.disabled = true;
-        btnSave.textContent = "Saving...";
-
-        var payload = {
-            folder: folder,
-            filename: filename,
-            annotations: annotations
-        };
-
-        fetch("/api/save_annotations", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
-        })
-        .then(function(res){ return res.json(); })
-        .then(function(data) {
-            if (data.status === "ok") {
-                showToast("Saved Successfully", 'success');
-                if (data.image_b64) img.src = "data:image/jpeg;base64," + data.image_b64;
-            } else {
-                showToast("Save Failed", 'error');
-            }
-        })
-        .catch(function(err){ showToast("Error saving", 'error'); })
-        .finally(function() {
-            btnSave.disabled = false;
-            btnSave.textContent = "💾 Save Changes";
-        });
-    });
-
-    canvas.addEventListener('mousedown', function (e) {
-        if (!drawingMode) {
-            var rect = canvas.getBoundingClientRect();
-            var x = e.clientX - rect.left;
-            var y = e.clientY - rect.top;
-            
-            var found = -1;
-            for (var i = annotations.length - 1; i >= 0; i--) {
-                var x1 = annotations[i].bbox[0];
-                var y1 = annotations[i].bbox[1];
-                var x2 = annotations[i].bbox[2];
-                var y2 = annotations[i].bbox[3];
-
-                var rx1 = x1 * scaleX;
-                var ry1 = y1 * scaleY;
-                var rx2 = x2 * scaleX;
-                var ry2 = y2 * scaleY;
-                
-                if (x >= rx1 && x <= rx2 && y >= ry1 && y <= ry2) {
-                    found = i;
-                    break;
-                }
-            }
-            activeIndex = found;
-            draw();
-            return;
+    btnApplyRefine.onclick = function() {
+        if (refinedMaskB64 && activeIndex >= 0) {
+            annotations[activeIndex].mask_b64 = refinedMaskB64;
+            resetModes();
+            draw(); drawMaskOverlay();
+            showToast("Applied!", 'success');
         }
+    };
 
-        isDrawing = true;
-        var rect = canvas.getBoundingClientRect();
-        startX = e.clientX - rect.left;
-        startY = e.clientY - rect.top;
-    });
+    // Canvas Interactions
+    canvas.addEventListener('contextmenu', function(e) { e.preventDefault(); });
 
-    canvas.addEventListener('mousemove', function (e) {
-        if (!isDrawing || !drawingMode) return;
-        
+    canvas.addEventListener('mousedown', function(e) {
         var rect = canvas.getBoundingClientRect();
         var x = e.clientX - rect.left;
         var y = e.clientY - rect.top;
 
-        draw(); 
-        ctx.strokeStyle = '#f97316';
-        ctx.setLineDash([6, 3]);
-        ctx.strokeRect(startX, startY, x - startX, y - startY);
-        ctx.setLineDash([]);
-    });
+        if (refineMode && activeIndex >= 0) {
+            // Left click (0) = Positive, Right click (2) = Negative
+            var isPos = (e.button === 0);
+            if (e.button !== 0 && e.button !== 2) return;
 
-    canvas.addEventListener('mouseup', async function (e) {
-        if (!isDrawing || !drawingMode) return;
-        isDrawing = false;
-        
-        var rect = canvas.getBoundingClientRect();
-        var endX = e.clientX - rect.left;
-        var endY = e.clientY - rect.top;
+            var pt = {x: x / scaleX, y: y / scaleY};
+            if (isPos) positiveClicks.push(pt);
+            else negativeClicks.push(pt);
+            
+            addClickMarker(x + rect.left, y + rect.top, isPos);
+            draw();
+            refineSegmentation(); // Auto-update
+            return;
+        }
 
-        var x1d = Math.min(startX, endX);
-        var y1d = Math.min(startY, endY);
-        var x2d = Math.max(startX, endX);
-        var y2d = Math.max(startY, endY);
-
-        if (x2d - x1d < 5 || y2d - y1d < 5) {
+        // Selection Logic (if not drawing/refining)
+        if (!drawingMode) {
+            var found = -1;
+            for (var i = annotations.length - 1; i >= 0; i--) {
+                var b = annotations[i].bbox;
+                var x1=b[0]*scaleX, y1=b[1]*scaleY, x2=b[2]*scaleX, y2=b[3]*scaleY;
+                if (x>=x1 && x<=x2 && y>=y1 && y<=y2) { found = i; break; }
+            }
+            activeIndex = found;
+            if (found >= 0) {
+                refinedMaskB64 = annotations[found].mask_b64;
+                drawMaskOverlay();
+            } else {
+                refinedMaskB64 = null;
+                drawMaskOverlay();
+            }
             draw();
             return;
         }
 
-        var x1 = x1d / scaleX;
-        var y1 = y1d / scaleY;
-        var x2 = x2d / scaleX;
-        var y2 = y2d / scaleY;
+        // Drawing Logic
+        isDrawing = true; startX = x; startY = y;
+    });
 
-        // Use selected label from dropdown
-        var selectedLabel = classSelector.value;
+    canvas.addEventListener('mousemove', function(e) {
+        if (!isDrawing) return;
+        var rect = canvas.getBoundingClientRect();
+        var x = e.clientX - rect.left;
+        var y = e.clientY - rect.top;
+        draw();
+        ctx.strokeStyle = '#f97316'; ctx.lineWidth = 2; ctx.setLineDash([6,3]);
+        ctx.strokeRect(startX, startY, x-startX, y-startY);
+        ctx.setLineDash([]);
+    });
+
+    canvas.addEventListener('mouseup', async function(e) {
+        if (!isDrawing) return;
+        isDrawing = false;
+        var rect = canvas.getBoundingClientRect();
+        var x = e.clientX - rect.left;
+        var y = e.clientY - rect.top;
+
+        var x1 = Math.min(startX, x), y1 = Math.min(startY, y);
+        var x2 = Math.max(startX, x), y2 = Math.max(startY, y);
+
+        if (x2-x1 < 5 || y2-y1 < 5) { draw(); return; }
 
         var newBox = {
-            label: selectedLabel,
-            score: 1.0,
-            bbox: [x1, y1, x2, y2],
+            label: classSelector.value, score: 1.0,
+            bbox: [x1/scaleX, y1/scaleY, x2/scaleX, y2/scaleY],
             mask_b64: null
         };
-
         annotations.push(newBox);
-        var newIndex = annotations.length - 1;
-        activeIndex = newIndex;
-
-        drawingMode = false;
-        canvas.style.cursor = 'default';
-        btnNewBox.classList.remove('btn-active');
+        activeIndex = annotations.length - 1;
         
+        resetModes();
         draw();
-        
-        await autoSegmentBox([x1, y1, x2, y2], newIndex);
+        await autoSegmentBox(newBox.bbox, activeIndex);
     });
 
-    canvas.addEventListener('mouseleave', function() {
-        if (isDrawing) {
-            isDrawing = false;
-            draw();
-        }
-    });
+    // Save
+    btnSave.onclick = function() {
+        btnSave.disabled = true; btnSave.textContent = "Saving...";
+        fetch("/api/save_annotations", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ folder, filename, annotations })
+        })
+        .then(r => r.json())
+        .then(d => { showToast(d.status==='ok'?'Saved!':'Failed', d.status==='ok'?'success':'error'); })
+        .catch(e => console.error(e))
+        .finally(() => { btnSave.disabled = false; btnSave.textContent = "💾 Save Changes"; });
+    };
 
-    if (img.complete) {
-        resizeCanvas();
-    } else {
-        img.addEventListener('load', resizeCanvas);
-    }
-    window.addEventListener('resize', resizeCanvas);
+    // Clear
+    btnClear.onclick = function() {
+        if(!confirm("Clear all?")) return;
+        fetch("/api/clear_annotations", {
+            method: "POST", headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({ folder, filename })
+        }).then(() => window.location.reload());
+    };
+
+    if (img.complete) resizeCanvas();
+    else img.onload = resizeCanvas;
+    window.onresize = resizeCanvas;
 </script>
 </body>
 </html>

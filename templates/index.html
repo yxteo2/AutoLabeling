@@ -43,15 +43,26 @@
             background: var(--card); border-radius: 12px; overflow: hidden;
             border: 1px solid #334155; display: flex; flex-direction: column;
         }
-        .img-header { padding: 10px; font-size: 0.8rem; color: #94a3b8; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items:center; }
+        .img-header { 
+            padding: 10px; 
+            font-size: 0.8rem; 
+            color: #94a3b8; 
+            border-bottom: 1px solid #334155; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items:center; 
+        }
         .img-header-left { display:flex; align-items:center; gap:8px; }
         .img-header a.edit-link {
             font-size: 0.75rem;
             color: #38bdf8;
             text-decoration: none;
+            padding: 4px 8px;
+            border-radius: 4px;
+            background: #1e40af;
         }
         .img-header a.edit-link:hover {
-            text-decoration: underline;
+            background: #1e3a8a;
         }
 
         .img-container { 
@@ -60,29 +71,18 @@
             background: #020617; 
             cursor: pointer;
             overflow: hidden;
+            transition: transform 0.2s ease;
+        }
+        
+        .img-container:hover {
+            transform: scale(1.02);
         }
 
-        /* FIX: Force link to cover 100% of the box and sit on top */
-        .img-container a { 
-            position: absolute; 
-            top: 0; 
-            left: 0; 
+        .img-container img { 
             width: 100%; 
             height: 100%; 
-            z-index: 10; /* Ensures it catches the click */
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            text-decoration: none;
-        }
-
-        /* Image is purely visual now */
-        .img-container img { 
-            max-width: 100%; 
-            max-height: 100%; 
-            object-fit: contain; 
-            pointer-events: none; /* Let clicks hit the <a> tag */
-            user-select: none;
+            object-fit: contain;
+            display: block;
         }
 
         .tag { background: #22c55e; color: black; padding: 2px 8px; border-radius: 99px; font-size: 0.7rem; font-weight: bold; }
@@ -92,6 +92,7 @@
         .error-msg { background: #ef444420; border: 1px solid #ef4444; color: #fca5a5; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
 
         .finetune-status { font-size: 0.8rem; color: #e5e7eb; margin-top: 8px; }
+        .finetune-details { font-size: 0.75rem; color: #94a3b8; margin-top: 4px; }
         .progress-bar {
             position: relative;
             width: 100%;
@@ -174,23 +175,49 @@
 
         {% if folder and prompt %}
         <div class="finetune-section">
-            <div class="section-title">Fine-tune Grounding DINO</div>
-            <div class="controls">
-                <div>
-                    <label>Epochs</label>
-                    <input type="text" id="ft-epochs" value="5">
+            <div class="section-title">Advanced: Train & Auto-label</div>
+            
+            <div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; margin-bottom: 12px;">
+                <div style="font-size: 0.85rem; font-weight: 600; color: #94a3b8; margin-bottom: 8px;">Auto-label All Images</div>
+                <div style="font-size: 0.75rem; color: #64748b; margin-bottom: 8px;" id="label-stats">
+                    Loading stats...
                 </div>
-                <div>
-                    <label>Batch size</label>
-                    <input type="text" id="ft-batch-size" value="2">
+                
+                <div style="margin-bottom: 12px;">
+                    <label style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer; color: #e2e8f0;">
+                        <input type="checkbox" id="chk-use-finetuned" style="width: auto;">
+                        Use Fine-tuned Model (if available)
+                    </label>
                 </div>
-                <div>
-                    <button type="button" class="btn btn-finetune" id="btn-finetune">🧠 Fine-tune on this folder</button>
+
+                <div style="display: flex; gap: 8px;">
+                    <button type="button" class="btn btn-run" id="btn-batch-process" style="flex: 1;">
+                        🤖 Run Batch (All Images)
+                    </button>
                 </div>
+                <div style="font-size: 0.75rem; color: #94a3b8; margin-top: 8px;" id="auto-label-status"></div>
             </div>
-            <div class="finetune-status" id="ft-status">Status: idle</div>
-            <div class="progress-bar">
-                <div class="progress-inner" id="ft-progress"></div>
+            
+            <div style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px;">
+                <div style="font-size: 0.85rem; font-weight: 600; color: #94a3b8; margin-bottom: 8px;">Fine-tune Model</div>
+                <div class="controls">
+                    <div>
+                        <label>Epochs</label>
+                        <input type="text" id="ft-epochs" value="5">
+                    </div>
+                    <div>
+                        <label>Batch size</label>
+                        <input type="text" id="ft-batch-size" value="2">
+                    </div>
+                    <div>
+                        <button type="button" class="btn btn-finetune" id="btn-finetune">🧠 Fine-tune on Labeled Images</button>
+                    </div>
+                </div>
+                <div class="finetune-status" id="ft-status">Status: idle</div>
+                <div class="finetune-details" id="ft-details"></div>
+                <div class="progress-bar">
+                    <div class="progress-inner" id="ft-progress"></div>
+                </div>
             </div>
         </div>
         {% endif %}
@@ -206,7 +233,7 @@
 
     <div class="gallery">
         {% for img in images %}
-        <div class="img-card">
+        <div class="img-card" data-filename="{{ img.filename }}">
             <div class="img-header">
                 <div class="img-header-left">
                     <span>{{ img.filename }}</span>
@@ -225,10 +252,10 @@
                 </span>
                 {% endif %}
             </div>
-            <div class="img-container">
-                <a href="{{ url_for('edit', folder=folder, filename=img.filename, prompt=prompt) }}">
-                    <img src="data:image/jpeg;base64,{{ img.image_b64 }}" loading="lazy" draggable="false">
-                </a>
+            <div class="img-container" 
+                 data-edit-url="{{ url_for('edit', folder=folder, filename=img.filename, prompt=prompt) }}"
+                 onclick="window.location.href=this.getAttribute('data-edit-url');">
+                <img src="data:image/jpeg;base64,{{ img.image_b64 }}" loading="lazy" draggable="false">
             </div>
         </div>
         {% else %}
@@ -244,20 +271,107 @@
 </div>
 
 <script>
-    // Enable double-click on the image container to open the editor
     document.addEventListener('DOMContentLoaded', function () {
-        document.querySelectorAll('.img-container').forEach(function (card) {
-            card.addEventListener('dblclick', function () {
-                var link = card.querySelector('a');
-                if (link && link.href) {
-                    window.location = link.href;
-                }
+        console.log('Gallery page loaded');
+        
+        // Image click handlers
+        document.querySelectorAll('.img-container').forEach(function (container) {
+            var editUrl = container.getAttribute('data-edit-url');
+            container.style.cursor = 'pointer';
+            container.addEventListener('click', function (e) {
+                if (editUrl) window.location.href = editUrl;
+            });
+        });
+        
+        document.querySelectorAll('.edit-link').forEach(function(link) {
+            link.addEventListener('click', function(e) {
+                e.stopPropagation();
             });
         });
 
+        // Batch Process / Auto-label functionality
+        var batchBtn = document.getElementById('btn-batch-process');
+        if (batchBtn) {
+            var autoLabelStatus = document.getElementById('auto-label-status');
+            var labelStats = document.getElementById('label-stats');
+            
+            function updateStats() {
+                var folderInput = document.querySelector('input[name="folder"]');
+                var folder = folderInput ? folderInput.value.trim() : '';
+                if (!folder) return;
+                
+                fetch('/api/get_labeling_stats', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ folder: folder })
+                })
+                .then(function(res) { return res.json(); })
+                .then(function(data) {
+                    if (data.status === 'ok') {
+                        labelStats.textContent = 
+                            '📊 ' + data.total_images + ' total images found.';
+                    }
+                })
+                .catch(function(err) {
+                    console.error('Stats error:', err);
+                });
+            }
+            
+            updateStats();
+            
+            batchBtn.addEventListener('click', function() {
+                var folderInput = document.querySelector('input[name="folder"]');
+                var promptInput = document.querySelector('input[name="prompt"]');
+                var useFinetunedChk = document.getElementById('chk-use-finetuned');
+                
+                var folder = folderInput ? folderInput.value.trim() : '';
+                var prompt = promptInput ? promptInput.value.trim() : '';
+                var useFinetuned = useFinetunedChk ? useFinetunedChk.checked : false;
+                
+                if (!folder || !prompt) {
+                    alert('Please provide folder and prompt before processing.');
+                    return;
+                }
+                
+                batchBtn.disabled = true;
+                autoLabelStatus.textContent = '⏳ Running batch processing on ALL images...';
+                
+                fetch('/api/batch_process', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        folder: folder,
+                        prompt: prompt,
+                        use_finetuned: useFinetuned
+                    })
+                })
+                .then(function(res) { return res.json(); })
+                .then(function(data) {
+                    if (data.status === 'ok') {
+                        autoLabelStatus.textContent = '✅ ' + data.message;
+                        // Reload page to show newly labeled images
+                        setTimeout(function() {
+                            window.location.reload();
+                        }, 1500);
+                    } else {
+                        autoLabelStatus.textContent = '❌ ' + (data.message || 'Failed');
+                    }
+                })
+                .catch(function(err) {
+                    console.error('Batch error:', err);
+                    autoLabelStatus.textContent = '❌ Error';
+                })
+                .finally(function() {
+                    batchBtn.disabled = false;
+                });
+            });
+        }
+
+        // Fine-tune logic
         var ftButton = document.getElementById('btn-finetune');
         if (ftButton) {
             var ftStatus = document.getElementById('ft-status');
+            var ftDetails = document.getElementById('ft-details');
             var ftProgress = document.getElementById('ft-progress');
             var pollTimer = null;
 
@@ -266,6 +380,21 @@
                     .then(function (res) { return res.json(); })
                     .then(function (data) {
                         ftStatus.textContent = 'Status: ' + (data.status || 'unknown');
+                        
+                        if (data.running && data.current_epoch > 0) {
+                            var details = 'Epoch ' + data.current_epoch + '/' + data.total_epochs;
+                            if (data.loss !== null && data.loss !== undefined) {
+                                details += ' | Loss: ' + data.loss.toFixed(4);
+                            }
+                            ftDetails.textContent = details;
+                        } else if (data.status === 'completed' && data.last_checkpoint) {
+                            ftDetails.textContent = '✅ Model updated with fine-tuned checkpoint';
+                        } else if (data.error) {
+                            ftDetails.textContent = '❌ Error: ' + data.error;
+                        } else {
+                            ftDetails.textContent = '';
+                        }
+                        
                         if (data.running) {
                             ftProgress.classList.add('running');
                         } else {
@@ -294,7 +423,7 @@
                     return;
                 }
 
-                ftButton.disabled = True;
+                ftButton.disabled = true;
                 ftStatus.textContent = 'Status: starting...';
                 ftProgress.classList.add('running');
 
@@ -329,7 +458,6 @@
                 });
             });
 
-            // Initial status fetch
             updateStatus();
         }
     });
